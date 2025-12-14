@@ -1,0 +1,133 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  customer
+}
+
+enum SubscriptionStatus {
+  requested
+  approved
+  active
+  inactive
+  expired
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          UserRole  @default(customer)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  customer      Customer?
+  apiKeys       ApiKey[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Customer {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @unique @map("user_id")
+  name          String
+  phone         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+
+  @@index([userId])
+  @@map("customers")
+}
+
+model SubscriptionPack {
+  id            Int       @id @default(autoincrement())
+  name          String
+  description   String?
+  sku           String    @unique
+  price         Decimal   @db.Decimal(10, 2)
+  validityMonths Int      @map("validity_months")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  subscriptions Subscription[]
+
+  @@index([sku])
+  @@map("subscription_packs")
+}
+
+model Subscription {
+  id            Int                @id @default(autoincrement())
+  customerId    Int                @map("customer_id")
+  packId        Int                @map("pack_id")
+  status        SubscriptionStatus @default(requested)
+  requestedAt   DateTime           @default(now()) @map("requested_at")
+  approvedAt    DateTime?          @map("approved_at")
+  assignedAt    DateTime?         @map("assigned_at")
+  expiresAt     DateTime?          @map("expires_at")
+  deactivatedAt DateTime?          @map("deactivated_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  customer      Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  pack          SubscriptionPack   @relation(fields: [packId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([packId])
+  @@index([status])
+  @@index([customerId, status])
+  @@map("subscriptions")
+}
+
+model ApiKey {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  key           String    @unique
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  expiresAt     DateTime? @map("expires_at")
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([key])
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model AuditLog {
+  id            Int       @id @default(autoincrement())
+  userId        Int?      @map("user_id")
+  customerId    Int?      @map("customer_id")
+  action        String
+  entityType    String    @map("entity_type")
+  entityId      Int?      @map("entity_id")
+  oldValue      Json?     @map("old_value")
+  newValue      Json?     @map("new_value")
+  ipAddress     String?   @map("ip_address")
+  userAgent     String?   @map("user_agent")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([customerId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
